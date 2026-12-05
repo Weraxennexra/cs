@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sohbet</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; background: #313338; color: #dbdee1; height: 100vh; height: 100dvh; display: flex; overflow: hidden; }
+  button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; }
+  input, textarea { font: inherit; color: inherit; border: 0; outline: 0; background: #1e1f22; border-radius: 8px; padding: 11px 12px; }
+  input:focus, textarea:focus { box-shadow: 0 0 0 2px #5865f2; }
+  aside { width: 240px; background: #2b2d31; display: flex; flex-direction: column; flex-shrink: 0; }
+  .title { padding: 15px 16px; font-weight: 700; border-bottom: 1px solid #1f2023; height: 52px; flex-shrink: 0; }
+  #channels { flex: 1; overflow-y: auto; padding: 8px; }
+  .channel { display: flex; justify-content: space-between; width: 100%; text-align: left; padding: 8px 10px; border-radius: 6px; color: #949ba4; }
+  .channel:hover { background: #35373c; color: #dbdee1; }
+  .channel.active { background: #404249; color: #fff; }
+  .channel.unread { color: #fff; font-weight: 700; }
+  .channel.unread::after { content: "●"; font-size: 10px; align-self: center; }
+  #me { display: flex; align-items: center; gap: 10px; padding: 10px; background: #232428; text-align: left; width: 100%; }
+  #me:hover { background: #35373c; }
+  #me small { display: block; color: #949ba4; font-size: 12px; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; font-weight: 700; color: #fff; flex-shrink: 0; }
+  main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  header { height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid #26272b; flex-shrink: 0; }
+  header b { flex: 1; }
+  .toggle { display: none; font-size: 20px; }
+  #messages { flex: 1; overflow-y: auto; padding: 12px 0; }
+  .empty { padding: 16px; color: #949ba4; }
+  .file { display: inline-block; margin-top: 6px; padding: 10px 14px; background: #2b2d31; border-radius: 8px; color: #00a8fc; text-decoration: none; overflow-wrap: anywhere; }
+  .message { display: flex; gap: 12px; padding: 8px 16px; }
+  .message:hover { background: #2e3035; }
+  .content { min-width: 0; }
+  .name { font-weight: 600; color: #fff; margin-right: 8px; }
+  .time { font-size: 12px; color: #949ba4; }
+  .text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; }
+  .text a { color: #00a8fc; }
+  .photo { display: block; max-width: min(400px, 100%); max-height: 300px; border-radius: 8px; margin-top: 6px; cursor: zoom-in; }
+  #users { width: 220px; background: #2b2d31; overflow-y: auto; padding: 14px 10px; flex-shrink: 0; }
+  #users h2 { font-size: 12px; color: #949ba4; margin: 0 6px 8px; }
+  .user { display: flex; align-items: center; gap: 10px; padding: 5px 6px; overflow-wrap: anywhere; }
+  .user .avatar { width: 32px; height: 32px; }
+  footer { padding: 0 16px 16px; }
+  #preview { display: flex; align-items: center; gap: 10px; background: #2b2d31; padding: 10px; border-radius: 8px; margin-bottom: 8px; }
+  #preview img { max-height: 90px; max-width: 160px; border-radius: 6px; }
+  .composer { display: flex; gap: 8px; align-items: flex-end; }
+  .composer textarea { flex: 1; background: #383a40; resize: none; height: 46px; min-width: 0; }
+  .btn { background: #5865f2; color: #fff; border-radius: 8px; padding: 0 16px; height: 46px; font-weight: 600; flex-shrink: 0; }
+  .btn.gray { background: #4e5058; }
+  .btn:disabled { opacity: .5; }
+  .overlay { position: fixed; inset: 0; background: #000b; display: grid; place-items: center; padding: 16px; z-index: 10; }
+  .card { background: #313338; border-radius: 12px; padding: 24px; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 14px; text-align: center; }
+  .card .avatar { width: 96px; height: 96px; font-size: 36px; margin: 0 auto; }
+  .row { display: flex; gap: 8px; justify-content: center; }
+  .row .btn { flex: 1; }
+  #zoom img { max-width: 100%; max-height: 92vh; }
+  #status { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); background: #da373c; color: #fff; padding: 8px 14px; border-radius: 8px; z-index: 20; }
+  @media (max-width: 800px) {
+    aside, #users { position: fixed; top: 0; bottom: 0; z-index: 5; display: none; }
+    aside { left: 0; } #users { right: 0; }
+    aside.open { display: flex; } #users.open { display: block; }
+    .toggle { display: block; }
+    .composer .btn { padding: 0 12px; }
+  }
+</style>
+</head>
+<body>
+<aside id="sidebar">
+  <div class="title">Sohbet Sunucusu</div>
+  <nav id="channels"></nav>
+  <button id="me" title="İsmini veya profil fotoğrafını değiştir"></button>
+</aside>
+<main>
+  <header>
+    <button class="toggle" id="menu" aria-label="Kanallar">☰</button>
+    <b id="channelName"></b>
+    <button class="toggle" id="people" aria-label="Çevrimiçi kişiler">👥</button>
+  </header>
+  <div id="messages"></div>
+  <footer>
+    <div id="preview" hidden><img alt="Seçilen fotoğraf"><span id="fileName"></span><button class="btn gray" id="removeImage">Kaldır</button></div>
+    <div class="composer">
+      <button class="btn gray" id="attach" title="Fotoğraf veya dosya ekle" aria-label="Fotoğraf veya dosya ekle">＋</button>
+      <textarea id="input" maxlength="2000" placeholder="Mesaj yaz"></textarea>
+      <button class="btn" id="send">Gönder</button>
+    </div>
+    <input type="file" id="imageFile" hidden>
+  </footer>
+</main>
+<section id="users"></section>
+
+<div class="overlay" id="profile">
+  <form class="card" id="profileForm">
+    <h1 id="profileTitle">Hoş geldin!</h1>
+    <div id="avatarPreview"></div>
+    <div class="row">
+      <button type="button" class="btn gray" id="pickAvatar">Fotoğraf seç</button>
+      <button type="button" class="btn gray" id="clearAvatar">Kaldır</button>
+    </div>
+    <input id="name" maxlength="24" placeholder="Adını yaz" autocomplete="off" required>
+    <div class="row">
+      <button type="button" class="btn gray" id="cancel" hidden>Vazgeç</button>
+      <button class="btn" id="save">Sohbete gir</button>
+    </div>
+    <input type="file" id="avatarFile" accept="image/*" hidden>
+  </form>
+</div>
+<div class="overlay" id="zoom" hidden><img alt="Büyük fotoğraf"></div>
+<div id="status" hidden></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+// Tarayıcıda isim ve fotoğrafı hatırlar
+const load = () => { try { return JSON.parse(localStorage.getItem('profil')) || {}; } catch { return {}; } };
+const store = (p) => { try { localStorage.setItem('profil', JSON.stringify(p)); } catch {} };
+
+let me = load();
+let draftAvatar = me.avatar || null;
+let key = null, myId = null, joined = false;
+let readonly = null, channels = [], current = null, messages = {}, pendingImage = null, pendingFile = null, sending = false;
+const unread = new Set();
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function avatar(user) {
+  if (user.avatar) {
+    const img = el('img', 'avatar');
+    img.src = user.avatar;
+    img.alt = '';
+    return img;
+  }
+  const name = user.name || '?';
+  const node = el('div', 'avatar', [...name][0].toUpperCase());
+  const hue = [...name].reduce((sum, ch) => sum + ch.codePointAt(0), 0) % 360;
+  node.style.background = `hsl(${hue} 50% 45%)`;
+  return node;
+}
+
+let statusTimer;
+function status(text, sticky) {
+  clearTimeout(statusTimer);
+  $('status').textContent = text || '';
+  $('status').hidden = !text;
+  if (text && !sticky) statusTimer = setTimeout(() => status(''), 4000);
+}
+
+async function post(url, data) {
+  const res = await fetch(url, { method: 'POST', body: JSON.stringify({ key, ...data }) });
+  const result = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(result.error || 'Gönderilemedi');
+}
+
+function renderChannels() {
+  $('channels').replaceChildren(...channels.map((name) => {
+    const button = el('button', 'channel' + (name === current ? ' active' : '') + (unread.has(name) ? ' unread' : ''));
+    button.append(el('span', '', '# ' + name));
+    button.onclick = () => {
+      current = name;
+      unread.delete(name);
+      $('sidebar').classList.remove('open');
+      renderChannels();
+      renderMessages();
+    };
+    return button;
+  }));
+  $('channelName').textContent = '# ' + (current || '');
+  document.querySelector('footer').hidden = current === readonly;
+}
+
+function addText(node, text) {
+  text.split(/((?:https?:\/\/|\bwww\.)\S+)/i).forEach((part, i) => {
+    if (i % 2) {
+      const link = el('a', '', part);
+      link.href = /^www\./i.test(part) ? 'https://' + part : part;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      node.append(link);
+    } else node.append(part);
+  });
+}
+
+function messageNode(m) {
+  const row = el('div', 'message');
+  const content = el('div', 'content');
+  const date = new Date(m.time);
+  content.append(el('span', 'name', m.user.name),
+    el('span', 'time', date.toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })));
+  if (m.text) {
+    const text = el('div', 'text');
+    addText(text, m.text);
+    content.append(text);
+  }
+  if (m.image) {
+    const img = el('img', 'photo');
+    img.alt = 'Gönderilen fotoğraf';
+    img.onload = () => { if (stick) scrollDown(); };
+    img.onclick = () => { $('zoom').querySelector('img').src = m.image; $('zoom').hidden = false; };
+    img.src = m.image;
+    content.append(img);
+  }
+  if (m.file) {
+    const size = m.file.size < 1048576 ? Math.ceil(m.file.size / 1024) + ' KB' : (m.file.size / 1048576).toFixed(1) + ' MB';
+    const link = el('a', 'file', `📄 ${m.file.name} (${size}) ⬇`);
+    link.href = m.file.url;
+    link.download = m.file.name;
+    link.onclick = (e) => {
+      if (!confirm(`"${m.file.name}" dosyasını ${m.user.name} gönderdi.\nTanımadığın kişilerin dosyaları virüs içerebilir. İndirilsin mi?`)) e.preventDefault();
+    };
+    content.append(el('div'), link);
+  }
+  row.append(avatar(m.user), content);
+  return row;
+}
+
+let stick = true;
+const scrollDown = () => { $('messages').scrollTop = $('messages').scrollHeight; };
+$('messages').onscroll = () => {
+  const box = $('messages');
+  stick = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+};
+
+function renderMessages() {
+  const list = messages[current] || [];
+  $('messages').replaceChildren(...(list.length ? list.map(messageNode) : [el('div', 'empty', 'Henüz mesaj yok. İlk mesajı sen yaz!')]));
+  stick = true;
+  scrollDown();
+}
+
+function renderMe() {
+  const info = el('div');
+  info.append(el('b', '', me.name || ''), el('small', '', '✎ Profili düzenle'));
+  $('me').replaceChildren(avatar(me), info);
+}
+
+function renderPreviewAvatar() {
+  $('avatarPreview').replaceChildren(avatar({ name: $('name').value.trim(), avatar: draftAvatar }));
+}
+
+function openProfile() {
+  draftAvatar = me.avatar || null;
+  $('name').value = me.name || '';
+  $('profileTitle').textContent = joined ? 'Profilini düzenle' : 'Hoş geldin!';
+  $('save').textContent = joined ? 'Kaydet' : 'Sohbete gir';
+  $('cancel').hidden = !joined;
+  renderPreviewAvatar();
+  $('profile').hidden = false;
+  $('sidebar').classList.remove('open');
+}
+
+const readFile = (file) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result);
+  reader.onerror = () => reject(new Error('Dosya okunamadı'));
+  reader.readAsDataURL(file);
+});
+
+async function loadImage(file) {
+  const img = new Image();
+  img.src = await readFile(file);
+  await img.decode().catch(() => { throw new Error('Bu fotoğraf açılamadı'); });
+  return img;
+}
+
+function draw(img, width, height, sx, sy, sw, sh, quality) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, width, height);
+  return canvas.toDataURL('image/jpeg', quality);
+}
+
+const byteSize = (dataUrl) => (dataUrl.length - dataUrl.indexOf(',') - 1) * 0.75;
+
+// Büyük fotoğraflar gönderilmeden önce küçültülür
+async function prepareImage(file) {
+  if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) throw new Error('Sadece PNG, JPG, GIF veya WEBP');
+  if (file.size < 1.5 * 1024 * 1024) return readFile(file);
+  if (file.type === 'image/gif') {
+    if (file.size > 2.5 * 1024 * 1024) throw new Error('GIF en fazla 2.5 MB olabilir');
+    return readFile(file);
+  }
+  const img = await loadImage(file);
+  for (const max of [1920, 1440, 1024]) {
+    const scale = Math.min(1, max / Math.max(img.width, img.height));
+    const result = draw(img, Math.round(img.width * scale), Math.round(img.height * scale), 0, 0, img.width, img.height, 0.85);
+    if (byteSize(result) < 2.4 * 1024 * 1024) return result;
+  }
+  throw new Error('Fotoğraf çok büyük');
+}
+
+async function chooseFile(file) {
+  if (!file || current === readonly) return;
+  try {
+    const isImage = /^image\/(png|jpeg|gif|webp)$/.test(file.type);
+    if (!isImage && file.size > 10 * 1024 * 1024) throw new Error('Dosya en fazla 10 MB olabilir');
+    const data = isImage ? await prepareImage(file) : await readFile(file);
+    clearAttachment();
+    if (isImage) {
+      pendingImage = data;
+      $('preview').querySelector('img').src = data;
+    } else pendingFile = { name: file.name, data };
+    $('preview').querySelector('img').hidden = !isImage;
+    $('fileName').textContent = isImage ? '' : '📄 ' + file.name;
+    $('preview').hidden = false;
+    $('input').focus();
+  } catch (err) { status(err.message); }
+}
+
+function clearAttachment() {
+  pendingImage = pendingFile = null;
+  $('preview').hidden = true;
+  $('imageFile').value = '';
+}
+
+async function sendMessage() {
+  const text = $('input').value.trim();
+  if (sending || (!text && !pendingImage && !pendingFile)) return;
+  sending = true;
+  $('send').disabled = true;
+  try {
+    await post('/message', { channel: current, text, image: pendingImage, file: pendingFile });
+    $('input').value = '';
+    if (!/^\/sil(\s|$)/i.test(text)) clearAttachment();
+    stick = true;
+  } catch (err) { status(err.message); }
+  sending = false;
+  $('send').disabled = false;
+  $('input').focus();
+}
+
+$('profileForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const next = { name: $('name').value.trim(), avatar: draftAvatar };
+  if (!next.name) return status('Bir isim yaz');
+  try {
+    await post('/profile', next);
+    me = next;
+    joined = true;
+    store(me);
+    renderMe();
+    $('profile').hidden = true;
+  } catch (err) { status(err.message); }
+};
+$('name').oninput = renderPreviewAvatar;
+$('me').onclick = openProfile;
+$('cancel').onclick = () => { $('profile').hidden = true; };
+$('pickAvatar').onclick = () => $('avatarFile').click();
+$('clearAvatar').onclick = () => { draftAvatar = null; renderPreviewAvatar(); };
+$('avatarFile').onchange = async () => {
+  const file = $('avatarFile').files[0];
+  $('avatarFile').value = '';
+  if (!file) return;
+  try {
+    const img = await loadImage(file);
+    const side = Math.min(img.width, img.height);
+    draftAvatar = draw(img, 128, 128, (img.width - side) / 2, (img.height - side) / 2, side, side, 0.85);
+    renderPreviewAvatar();
+  } catch (err) { status(err.message); }
+};
+
+$('attach').onclick = () => $('imageFile').click();
+$('imageFile').onchange = () => chooseFile($('imageFile').files[0]);
+$('removeImage').onclick = clearAttachment;
+$('send').onclick = sendMessage;
+$('input').onkeydown = (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); }
+};
+document.addEventListener('paste', (e) => {
+  if (!$('profile').hidden) return;
+  const item = [...e.clipboardData.items].find((i) => i.type.startsWith('image/'));
+  if (item) { e.preventDefault(); chooseFile(item.getAsFile()); }
+});
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', (e) => {
+  e.preventDefault();
+  if ($('profile').hidden) chooseFile(e.dataTransfer.files[0]);
+});
+$('zoom').onclick = () => { $('zoom').hidden = true; };
+$('menu').onclick = () => { $('users').classList.remove('open'); $('sidebar').classList.toggle('open'); };
+$('people').onclick = () => { $('sidebar').classList.remove('open'); $('users').classList.toggle('open'); };
+$('messages').onclick = () => { $('sidebar').classList.remove('open'); $('users').classList.remove('open'); };
+
+function connect() {
+  const events = new EventSource('/events');
+  const on = (name, fn) => events.addEventListener(name, (e) => fn(JSON.parse(e.data)));
+  on('hello', async (data) => {
+    key = data.key;
+    myId = data.id;
+    channels = data.channels;
+    readonly = data.readonly;
+    if (!channels.includes(current)) current = channels[0];
+    status('');
+    renderChannels();
+    // Bağlantı kopup geri gelirse aynı profille tekrar gir
+    if (joined) await post('/profile', me).catch((err) => status(err.message));
+  });
+  on('history', (data) => { messages = data; renderMessages(); });
+  on('message', (m) => {
+    const list = (messages[m.channel] ||= []);
+    list.push(m);
+    if (list.length > 100) list.shift();
+    if (m.channel !== current) { unread.add(m.channel); return renderChannels(); }
+    const follow = stick || m.user.id === myId;
+    if (list.length === 1) $('messages').replaceChildren();
+    $('messages').append(messageNode(m));
+    while ($('messages').children.length > 100) $('messages').firstChild.remove();
+    if (follow) { stick = true; scrollDown(); }
+  });
+  on('clear', (targets) => {
+    targets.forEach((c) => { messages[c] = []; unread.delete(c); });
+    renderChannels();
+    if (targets.includes(current)) renderMessages();
+  });
+  on('users', (list) => {
+    $('users').replaceChildren(el('h2', '', 'Çevrimiçi: ' + list.length), ...list.map((user) => {
+      const row = el('div', 'user');
+      row.append(avatar(user), el('span', '', user.name));
+      return row;
+    }));
+  });
+  events.onerror = () => {
+    status('Bağlantı koptu, yeniden bağlanılıyor…', true);
+    if (events.readyState === EventSource.CLOSED) setTimeout(connect, 3000);
+  };
+}
+
+openProfile();
+connect();
+</script>
+</body>
+</html>
